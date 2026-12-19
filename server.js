@@ -189,6 +189,28 @@ app.post("/api/admin/people/:id/fetch", requireAdmin, async (req, res) => {
   }
 });
 
+// ---- Admin: manually add a claim ----
+app.post("/api/admin/claims", requireAdmin, (req, res) => {
+  const db = readDB();
+  const { personId, quote, sourceUrl } = req.body || {};
+  const person = db.people.find(p => p.id === personId);
+  if (!person) return res.status(404).json({ error: "unknown personId" });
+  if (!quote || !sourceUrl || !/^https?:\/\//.test(sourceUrl)) {
+    return res.status(400).json({ error: "quote and a valid http(s) sourceUrl are required" });
+  }
+  const claim = {
+    id: "c" + crypto.randomUUID(),
+    personId,
+    quote: String(quote).slice(0, 1000),
+    sourceUrl,
+    status: "pending",
+    favor: 0, oppose: 0, voterIds: {}
+  };
+  db.claims.push(claim);
+  writeDB(db);
+  res.json(claim);
+});
+
 // ---- Admin: moderation queue ----
 app.get("/api/admin/claims/pending", requireAdmin, (req, res) => {
   const db = readDB();
