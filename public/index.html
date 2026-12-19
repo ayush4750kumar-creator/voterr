@@ -92,9 +92,12 @@ function avatar(p, cls){
   return d;
 }
 
+function sortClaims(){
+  claims.sort((a,b)=> (b.favor+b.oppose)-(a.favor+a.oppose) || (new Date(b.date||0)-new Date(a.date||0)));
+}
 async function loadAll(){
   people = await (await fetch(API+"/api/people")).json();
-  claims = await (await fetch(API+"/api/claims")).json();
+  claims = await (await fetch(API+"/api/claims")).json(); sortClaims();
   if(location.hash.startsWith("#p-")) openId = location.hash.slice(1);
   render();
 }
@@ -158,7 +161,7 @@ function claimCard(c, linkPerson){
   card.querySelector(".tag").textContent = person.role;
   card.querySelector("blockquote").textContent = c.quote;
   const srcEl = card.querySelector(".src");
-  let label = c.publisher ? "Statement reported by " + c.publisher : "Source";
+  let label = c.publisher ? "Said · reported by " + c.publisher : "Source";
   const d = c.date ? new Date(c.date) : null;
   if(d && !isNaN(d)) label += " · " + d.toLocaleDateString();
   srcEl.textContent = label + " ↗";
@@ -263,7 +266,7 @@ loadAll();
 async function reloadData(){
   try{
     people = await (await fetch(API+"/api/people")).json();
-    claims = await (await fetch(API+"/api/claims")).json();
+    claims = await (await fetch(API+"/api/claims")).json(); sortClaims();
     render();
   }catch(e){}
 }

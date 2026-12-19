@@ -4,25 +4,61 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
 const decode = s => (s || "").replace(/<!\[CDATA\[|\]\]>/g, "").replace(/&amp;/g, "&")
   .replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&#39;/g, "'").trim();
 
+const SPEECH = "says|said|warns|warned|promises|promised|assures|assured|vows|vowed|claims|claimed|stresses|stressed|asserts|asserted|insists|insisted|urges|urged|announces|announced|declares|declared|reiterates|reiterated|alleges|alleged|appeals|appealed|tells|told|remarks|remarked|asks|asked";
+const COMMON = ["kumar","singh","yadav","gandhi","reddy","sharma","naidu","pawar","soren","das"];
+const esc = x => x.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+function aliasRe(name) {
+  const parts = name.replace(/[.']/g, "").split(" ").filter(w => w.length > 1);
+  const last = parts[parts.length - 1];
+  const alts = [esc(name.replace(/\./g, "\\.?"))];
+  alts[0] = parts.map(esc).join("\\.?\\s+");
+  if (!COMMON.includes(last.toLowerCase()) && last.length >= 4) alts.push(esc(last));
+  return "(?:" + alts.join("|") + ")";
+}
+
+function clean(t) {
+  t = (t || "").trim().replace(/^that\s+/i, "").replace(/^[\u201c"'\u2018]+|[\u201d"'\u2019]+$/g, "").trim();
+  if (t.length < 25 || t.length > 220) return "";
+  if (/(\u2026|\.\.\.)\s*$/.test(t)) return "";
+  if (/^(about|on|over|after|for|to)\b/i.test(t)) return "";
+  return t.charAt(0).toUpperCase() + t.slice(1);
+}
+
+function extract(title, name) {
+  const N = aliasRe(name);
+  const V = "(?:" + SPEECH + ")";
+  let m;
+  // 1) "Modi says India will ..."  /  "PM Modi says ..."
+  m = title.match(new RegExp("^([A-Za-z.' ]{0,28}?)" + N + "\\s+" + V + "\\s+(.+)$", "i"));
+  if (m && !new RegExp("\\b" + V + "\\b", "i").test(m[1])) return clean(m[2]);
+  // 2) "India will ..., says Modi"
+  m = title.match(new RegExp("^(.{20,}?)[,\u2014-]\\s*" + V + "\\s+[A-Za-z.' ]{0,25}?" + N + "\\s*$", "i"));
+  if (m) return clean(m[1]);
+  // 3) "Modi: India will ..."
+  m = title.match(new RegExp("^([A-Za-z.' ]{0,28}?)" + N + "\\s*:\\s*(.+)$", "i"));
+  if (m && !new RegExp("\\b" + V + "\\b", "i").test(m[1])) return clean(m[2]);
+  return "";
+}
+
 async function news(name) {
-  const parts = name.replace(/[.']/g, "").split(" ").filter(w => w.length > 2);
-  const last = parts[parts.length - 1].toLowerCase();
-  const first = parts[0].toLowerCase();
-  const verbs = /\b(says?|said|asks?|slams?|slammed|attacks?|warns?|promises?|announces?|claims?|urges?|calls?|vows?|appeals?|reacts?|responds?|assures?|alleges?|demands?|targets?|backs?|defends?|hits? (out|back)|reiterates?|lashes? out|remarks?|tells?|stresses|asserts|insists|hails|criticises|criticizes)\b/i;
-  const url = "https://news.google.com/rss/search?q=" + encodeURIComponent('"' + name + '" says') + "&hl=en-IN&gl=IN&ceid=IN:en";
+  const q = '"' + name + '" (says OR said OR warns OR promises OR vows OR stresses)';
+  const url = "https://news.google.com/rss/search?q=" + encodeURIComponent(q) + "&hl=en-IN&gl=IN&ceid=IN:en";
   const xml = await (await fetch(url, { headers: UA })).text();
-  return [...xml.matchAll(/<item>([\s\S]*?)<\/item>/g)].map(m => {
+  const out = [], seen = new Set();
+  for (const m of xml.matchAll(/<item>([\s\S]*?)<\/item>/g)) {
     const g = t => decode((m[1].match(new RegExp("<" + t + "[^>]*>([\\s\\S]*?)</" + t + ">")) || [])[1]);
     const source = g("source");
     let title = g("title");
     if (source && title.endsWith(" - " + source)) title = title.slice(0, -(source.length + 3));
-    return { title, link: g("link"), source, date: g("pubDate") };
-  }).filter(x => {
-    if (!x.title || !x.link || x.title.length < 30) return false;
-    if (/(…|\.\.\.)\s*$/.test(x.title)) return false;
-    const head = x.title.toLowerCase().slice(0, 45);
-    return (head.includes(last) || head.includes(first)) && verbs.test(x.title);
-  }).slice(0, 5);
+    const statement = extract(title, name);
+    const key = statement.toLowerCase().slice(0, 60);
+    if (!statement || !g("link") || seen.has(key)) continue;
+    seen.add(key);
+    out.push({ title: statement, link: g("link"), source, date: g("pubDate") });
+    if (out.length >= 8) break;
+  }
+  return out;
 }
 
 async function photo(name) {
