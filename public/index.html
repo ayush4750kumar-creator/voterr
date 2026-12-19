@@ -1,0 +1,212 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>VoicePoll</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+:root{--bg:#f4f5f7;--card:#fff;--text:#14161a;--sub:#656b76;--border:#e4e6ea;--favor:#1a7f4e;--favor-bg:#e5f6ec;--oppose:#b3331d;--oppose-bg:#fbe9e6;--accent:#2a2f78}
+@media (prefers-color-scheme: dark){:root{--bg:#101114;--card:#1a1c21;--text:#eef0f3;--sub:#9aa0ab;--border:#2b2e35;--favor:#49c98a;--favor-bg:#123524;--oppose:#f08271;--oppose-bg:#3a1a16;--accent:#8d93ff}}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--bg);color:var(--text);font-family:-apple-system,"Segoe UI",Roboto,sans-serif}
+.app{display:flex;max-width:980px;margin:0 auto;min-height:100vh}
+aside{width:220px;flex-shrink:0;border-right:1px solid var(--border);padding:16px 12px}
+aside h3{font-size:12px;text-transform:uppercase;letter-spacing:.5px;color:var(--sub);margin:0 0 10px}
+.ppl-item{display:flex;align-items:center;gap:8px;padding:6px 4px;border-radius:8px;cursor:pointer;font-size:13.5px}
+.ppl-item:hover{background:var(--card)}
+.ppl-item .star{margin-left:auto;cursor:pointer;color:var(--sub)}
+.ppl-item .star.on{color:#e3b23c}
+.filter-toggle{display:flex;gap:8px;font-size:13px;margin-bottom:14px;cursor:pointer}
+main{flex:1;min-width:0;padding:16px}
+.topbar{display:flex;gap:10px;margin-bottom:16px}
+.topbar h1{font-size:18px;margin:0;flex-shrink:0}
+input#search{flex:1;padding:9px 12px;border-radius:10px;border:1px solid var(--border);background:var(--card);color:var(--text)}
+button#addBtn{flex-shrink:0;padding:9px 14px;border-radius:10px;border:none;background:var(--accent);color:#fff;font-weight:600;cursor:pointer}
+.card{background:var(--card);border:1px solid var(--border);border-radius:16px;padding:16px;margin-bottom:14px}
+.meta{display:flex;align-items:center;gap:10px;margin-bottom:10px}
+.avatar{width:38px;height:38px;border-radius:50%;background:var(--accent);color:#fff;display:flex;align-items:center;justify-content:center;font-weight:600;font-size:14px;flex-shrink:0;overflow:hidden}
+.avatar img{width:100%;height:100%;object-fit:cover}
+.who b{font-size:14.5px}
+.tag{display:inline-block;font-size:10.5px;color:var(--sub);border:1px solid var(--border);border-radius:20px;padding:1px 8px;margin-top:2px}
+blockquote{margin:0 0 6px;font-size:15.5px;line-height:1.45;font-style:italic}
+a.src{font-size:11.5px;color:var(--sub);display:block;margin-bottom:12px}
+.votebar{display:flex;height:8px;border-radius:5px;overflow:hidden;background:var(--border);margin-bottom:10px}
+.votebar div{height:100%}
+.vf{background:var(--favor)} .vo{background:var(--oppose)}
+.counts{display:flex;justify-content:space-between;font-size:11.5px;color:var(--sub);margin-bottom:10px}
+.btns{display:flex;gap:10px}
+button.vote{flex:1;padding:10px;border-radius:10px;border:1.5px solid var(--border);background:transparent;font-size:14px;font-weight:600;cursor:pointer;color:var(--text)}
+button.vote.favor.active{background:var(--favor-bg);border-color:var(--favor);color:var(--favor)}
+button.vote.oppose.active{background:var(--oppose-bg);border-color:var(--oppose);color:var(--oppose)}
+.modal-bg{display:none;position:fixed;inset:0;background:rgba(0,0,0,.4);align-items:center;justify-content:center}
+.modal-bg.open{display:flex}
+.modal{background:var(--card);border-radius:14px;padding:18px;width:92%;max-width:400px}
+.modal label{display:block;font-size:12px;color:var(--sub);margin:10px 0 4px}
+.modal input,.modal select,.modal textarea{width:100%;padding:8px;border-radius:8px;border:1px solid var(--border);background:var(--bg);color:var(--text)}
+.modal-actions{display:flex;gap:10px;margin-top:14px}
+.modal-actions button{flex:1;padding:9px;border-radius:9px;border:none;font-weight:600;cursor:pointer}
+.modal-actions .cancel{background:var(--border);color:var(--text)}
+.modal-actions .submit{background:var(--accent);color:#fff}
+.note{font-size:12px;color:var(--sub);margin-top:10px}
+</style>
+</head>
+<body>
+<div class="app">
+  <aside>
+    <h3>People</h3>
+    <label class="filter-toggle"><input type="checkbox" id="favOnly"> Favorites only</label>
+    <div id="pplList"></div>
+  </aside>
+  <main>
+    <div class="topbar">
+      <h1>VoicePoll</h1>
+      <input id="search" placeholder="Search people or claims…">
+      <button id="addBtn">+ Add claim</button>
+    </div>
+    <div id="feed"></div>
+  </main>
+</div>
+
+<div class="modal-bg" id="modalBg">
+  <div class="modal">
+    <h3>Submit a claim</h3>
+    <label>Person's name</label><input id="fName">
+    <label>Role</label>
+    <select id="fRole"><option>Politician</option><option>Journalist</option><option>Business</option><option>Other</option></select>
+    <label>Statement / claim</label><textarea id="fQuote"></textarea>
+    <label>Source URL (required — link to the actual tweet/article/transcript)</label><input id="fSrc" placeholder="https://...">
+    <label>Photo URL (optional — link to their official profile photo)</label><input id="fPhoto" placeholder="https://...">
+    <div class="note">Submissions are reviewed before they appear publicly.</div>
+    <div class="modal-actions">
+      <button class="cancel" id="cancelBtn">Cancel</button>
+      <button class="submit" id="submitBtn">Submit</button>
+    </div>
+  </div>
+</div>
+
+<script>
+const API = ""; // same origin
+function voterId(){
+  let id = localStorage.getItem("voicepoll_voter_id");
+  if(!id){ id = crypto.randomUUID(); localStorage.setItem("voicepoll_voter_id", id); }
+  return id;
+}
+let people = [], claims = [];
+let favPeople = new Set(JSON.parse(localStorage.getItem("voicepoll_favs") || "[]"));
+let searchTerm = "", favOnlyMode = false;
+
+async function loadAll(){
+  people = await (await fetch(API+"/api/people")).json();
+  claims = await (await fetch(API+"/api/claims")).json();
+  renderSidebar(); renderFeed();
+}
+function personFor(id){ return people.find(p=>p.id===id) || {name:"Unknown", role:"", photoUrl:""}; }
+function initials(n){ return n.split(" ").map(w=>w[0]).slice(0,2).join("").toUpperCase(); }
+
+function renderSidebar(){
+  const wrap = document.getElementById("pplList");
+  wrap.innerHTML = "";
+  people.forEach(p=>{
+    const row = document.createElement("div");
+    row.className = "ppl-item";
+    row.innerHTML = `<span>${p.name}</span><span class="star ${favPeople.has(p.id)?'on':''}">★</span>`;
+    row.querySelector("span:first-child").addEventListener("click", ()=>{ searchTerm=p.name; document.getElementById("search").value=p.name; renderFeed(); });
+    row.querySelector(".star").addEventListener("click", (e)=>{
+      e.stopPropagation();
+      favPeople.has(p.id) ? favPeople.delete(p.id) : favPeople.add(p.id);
+      localStorage.setItem("voicepoll_favs", JSON.stringify([...favPeople]));
+      renderSidebar(); renderFeed();
+    });
+    wrap.appendChild(row);
+  });
+}
+
+function renderFeed(){
+  const feed = document.getElementById("feed");
+  feed.innerHTML = "";
+  const term = searchTerm.trim().toLowerCase();
+  const myId = voterId();
+  claims.filter(c=>{
+    const person = personFor(c.personId);
+    if(favOnlyMode && !favPeople.has(c.personId)) return false;
+    if(!term) return true;
+    return person.name.toLowerCase().includes(term) || person.role.toLowerCase().includes(term) || c.quote.toLowerCase().includes(term);
+  }).forEach(c=>{
+    const person = personFor(c.personId);
+    const total = c.favor + c.oppose;
+    const favPct = total ? Math.round(c.favor/total*100) : 50;
+    const oppPct = 100 - favPct;
+    const mine = c.voterIds ? c.voterIds[myId] : null;
+
+    const card = document.createElement("div");
+    card.className = "card";
+    card.innerHTML = `
+      <div class="meta">
+        <div class="avatar">${person.photoUrl ? `<img src="${person.photoUrl}" alt="">` : initials(person.name)}</div>
+        <div class="who"><b></b><br><span class="tag"></span></div>
+      </div>
+      <blockquote></blockquote>
+      <a class="src" target="_blank" rel="noopener"></a>
+      <div class="votebar"><div class="vf" style="width:${favPct}%"></div><div class="vo" style="width:${oppPct}%"></div></div>
+      <div class="counts"><span>Favor ${favPct}% · ${c.favor}</span><span>${c.oppose} · Oppose ${oppPct}%</span></div>
+      <div class="btns">
+        <button class="vote favor ${mine==='favor'?'active':''}" data-v="favor">👍 Favor</button>
+        <button class="vote oppose ${mine==='oppose'?'active':''}" data-v="oppose">👎 Oppose</button>
+      </div>`;
+    card.querySelector(".who b").textContent = person.name;
+    card.querySelector(".tag").textContent = person.role;
+    card.querySelector("blockquote").textContent = c.quote;
+    const srcEl = card.querySelector(".src");
+    srcEl.textContent = "Source";
+    srcEl.href = c.sourceUrl;
+    card.querySelectorAll("button.vote").forEach(b=>{
+      b.addEventListener("click", ()=>castVote(c.id, b.dataset.v));
+    });
+    feed.appendChild(card);
+  });
+}
+
+async function castVote(id, choice){
+  const res = await fetch(API+`/api/claims/${id}/vote`, {
+    method:"POST",
+    headers:{"Content-Type":"application/json", "x-voter-id": voterId()},
+    body: JSON.stringify({choice})
+  });
+  if(res.ok){
+    const updated = await res.json();
+    const idx = claims.findIndex(c=>c.id===id);
+    if(idx>-1) claims[idx] = updated;
+    renderFeed();
+  }
+}
+
+document.getElementById("search").addEventListener("input", e=>{ searchTerm = e.target.value; renderFeed(); });
+document.getElementById("favOnly").addEventListener("change", e=>{ favOnlyMode = e.target.checked; renderFeed(); });
+
+const modalBg = document.getElementById("modalBg");
+document.getElementById("addBtn").addEventListener("click", ()=> modalBg.classList.add("open"));
+document.getElementById("cancelBtn").addEventListener("click", ()=> modalBg.classList.remove("open"));
+document.getElementById("submitBtn").addEventListener("click", async ()=>{
+  const personName = document.getElementById("fName").value.trim();
+  const role = document.getElementById("fRole").value;
+  const quote = document.getElementById("fQuote").value.trim();
+  const sourceUrl = document.getElementById("fSrc").value.trim();
+  const photoUrl = document.getElementById("fPhoto").value.trim();
+  if(!personName || !quote || !sourceUrl){ alert("Name, claim text, and source URL are required."); return; }
+  const res = await fetch(API+"/api/claims", {
+    method:"POST", headers:{"Content-Type":"application/json"},
+    body: JSON.stringify({personName, role, quote, sourceUrl, photoUrl})
+  });
+  const data = await res.json();
+  alert(data.note || "Submitted.");
+  modalBg.classList.remove("open");
+  document.getElementById("fName").value = "";
+  document.getElementById("fQuote").value = "";
+  document.getElementById("fSrc").value = "";
+  document.getElementById("fPhoto").value = "";
+});
+
+loadAll();
+</script>
+</body>
+</html>
