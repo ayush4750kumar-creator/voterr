@@ -9,35 +9,44 @@
 @media (prefers-color-scheme: dark){:root{--bg:#101114;--card:#1a1c21;--text:#eef0f3;--sub:#9aa0ab;--border:#2b2e35;--favor:#49c98a;--favor-bg:#123524;--oppose:#f08271;--oppose-bg:#3a1a16;--accent:#8d93ff}}
 *{box-sizing:border-box}
 html,body{margin:0;background:var(--bg);color:var(--text);font-family:-apple-system,"Segoe UI",Roboto,sans-serif}
-.app{display:flex;max-width:980px;margin:0 auto;min-height:100vh}
-aside{width:220px;flex-shrink:0;border-right:1px solid var(--border);padding:16px 12px}
+.app{display:flex;max-width:1000px;margin:0 auto}
+aside{width:250px;flex-shrink:0;border-right:1px solid var(--border);padding:16px 12px;position:sticky;top:0;height:100vh;overflow-y:auto}
 aside h3{font-size:12px;text-transform:uppercase;letter-spacing:.5px;color:var(--sub);margin:0 0 10px}
 .ppl-item{display:flex;align-items:center;gap:8px;padding:6px 4px;border-radius:8px;cursor:pointer;font-size:13.5px}
-.ppl-item:hover{background:var(--card)}
-.ppl-item .star{margin-left:auto;cursor:pointer;color:var(--sub)}
+.ppl-item:hover,.ppl-item.sel{background:var(--card)}
+.ppl-item .nm{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ppl-item .cnt{font-size:11px;color:var(--sub)}
+.ppl-item .star{cursor:pointer;color:var(--sub)}
 .ppl-item .star.on{color:#e3b23c}
 .filter-toggle{display:flex;gap:8px;font-size:13px;margin-bottom:14px;cursor:pointer}
 main{flex:1;min-width:0;padding:16px}
-.topbar{display:flex;gap:10px;margin-bottom:16px;align-items:center}
-.topbar h1{font-size:18px;margin:0;flex-shrink:0}
-input#search{flex:1;padding:9px 12px;border-radius:10px;border:1px solid var(--border);background:var(--card);color:var(--text)}
+.topbar{display:flex;gap:10px;margin-bottom:16px;align-items:center;position:sticky;top:0;background:var(--bg);padding:6px 0;z-index:3}
+.topbar h1{font-size:18px;margin:0;flex-shrink:0;cursor:pointer}
+input#search{flex:1;padding:9px 12px;border-radius:10px;border:1px solid var(--border);background:var(--card);color:var(--text);font-size:14px}
+.avatar{border-radius:50%;background:var(--accent);color:#fff;display:flex;align-items:center;justify-content:center;font-weight:600;flex-shrink:0;overflow:hidden}
+.avatar img{width:100%;height:100%;object-fit:cover}
+.a28{width:28px;height:28px;font-size:11px}.a38{width:38px;height:38px;font-size:14px}.a80{width:80px;height:80px;font-size:26px}
 .card{background:var(--card);border:1px solid var(--border);border-radius:16px;padding:16px;margin-bottom:14px}
 .meta{display:flex;align-items:center;gap:10px;margin-bottom:10px}
-.avatar{width:38px;height:38px;border-radius:50%;background:var(--accent);color:#fff;display:flex;align-items:center;justify-content:center;font-weight:600;font-size:14px;flex-shrink:0;overflow:hidden}
-.avatar img{width:100%;height:100%;object-fit:cover}
 .who b{font-size:14.5px}
+.clickable{cursor:pointer}
 .tag{display:inline-block;font-size:10.5px;color:var(--sub);border:1px solid var(--border);border-radius:20px;padding:1px 8px;margin-top:2px}
 blockquote{margin:0 0 6px;font-size:15.5px;line-height:1.45;font-style:italic}
 a.src{font-size:11.5px;color:var(--sub);display:block;margin-bottom:12px}
 .votebar{display:flex;height:8px;border-radius:5px;overflow:hidden;background:var(--border);margin-bottom:10px}
 .votebar div{height:100%}
-.vf{background:var(--favor)} .vo{background:var(--oppose)}
+.vf{background:var(--favor)}.vo{background:var(--oppose)}
 .counts{display:flex;justify-content:space-between;font-size:11.5px;color:var(--sub);margin-bottom:10px}
 .btns{display:flex;gap:10px}
 button.vote{flex:1;padding:10px;border-radius:10px;border:1.5px solid var(--border);background:transparent;font-size:14px;font-weight:600;cursor:pointer;color:var(--text)}
 button.vote.favor.active{background:var(--favor-bg);border-color:var(--favor);color:var(--favor)}
 button.vote.oppose.active{background:var(--oppose-bg);border-color:var(--oppose);color:var(--oppose)}
-
+.profile-head{display:flex;align-items:center;gap:16px;margin-bottom:18px}
+.profile-head h2{margin:0 0 4px;font-size:22px}
+.back{background:none;border:none;color:var(--accent);font-size:14px;cursor:pointer;padding:0;margin-bottom:12px}
+.sect{font-size:12px;text-transform:uppercase;letter-spacing:.5px;color:var(--sub);margin:4px 0 10px}
+.empty{color:var(--sub);text-align:center;padding:30px 0;font-size:14px}
+@media (max-width:720px){aside{display:none}}
 </style>
 </head>
 <body>
@@ -49,15 +58,15 @@ button.vote.oppose.active{background:var(--oppose-bg);border-color:var(--oppose)
   </aside>
   <main>
     <div class="topbar">
-      <h1>VoicePoll</h1>
-      <input id="search" placeholder="Search people or claims…">
+      <h1 id="home">VoicePoll</h1>
+      <input id="search" placeholder="Search people or statements…">
     </div>
     <div id="feed"></div>
   </main>
 </div>
 
 <script>
-const API = ""; // same origin
+const API = "";
 function voterId(){
   let id = localStorage.getItem("voicepoll_voter_id");
   if(!id){ id = crypto.randomUUID(); localStorage.setItem("voicepoll_voter_id", id); }
@@ -65,77 +74,166 @@ function voterId(){
 }
 let people = [], claims = [];
 let favPeople = new Set(JSON.parse(localStorage.getItem("voicepoll_favs") || "[]"));
-let searchTerm = "", favOnlyMode = false;
+let searchTerm = "", favOnlyMode = false, openId = null;
+
+function personFor(id){ return people.find(p=>p.id===id) || {id:"", name:"Unknown", role:"", photoUrl:""}; }
+function initials(n){ return n.split(" ").map(w=>w[0]).slice(0,2).join("").toUpperCase(); }
+function countFor(id){ return claims.filter(c=>c.personId===id).length; }
+
+function avatar(p, cls){
+  const d = document.createElement("div");
+  d.className = "avatar " + cls;
+  if(p.photoUrl){
+    const img = document.createElement("img");
+    img.src = p.photoUrl; img.alt = "";
+    img.onerror = ()=>{ d.textContent = initials(p.name); };
+    d.appendChild(img);
+  } else d.textContent = initials(p.name);
+  return d;
+}
 
 async function loadAll(){
   people = await (await fetch(API+"/api/people")).json();
   claims = await (await fetch(API+"/api/claims")).json();
-  renderSidebar(); renderFeed();
+  if(location.hash.startsWith("#p-")) openId = location.hash.slice(1);
+  render();
 }
-function personFor(id){ return people.find(p=>p.id===id) || {name:"Unknown", role:"", photoUrl:""}; }
-function initials(n){ return n.split(" ").map(w=>w[0]).slice(0,2).join("").toUpperCase(); }
+
+function openProfile(id){ openId = id; location.hash = id; render(); window.scrollTo(0,0); }
+function closeProfile(){ openId = null; history.replaceState(null, "", location.pathname); render(); }
+
+function render(){ renderSidebar(); renderMain(); }
 
 function renderSidebar(){
   const wrap = document.getElementById("pplList");
   wrap.innerHTML = "";
-  people.forEach(p=>{
+  const term = searchTerm.trim().toLowerCase();
+  people.filter(p=>{
+    if(favOnlyMode && !favPeople.has(p.id)) return false;
+    return !term || p.name.toLowerCase().includes(term) || p.role.toLowerCase().includes(term);
+  }).forEach(p=>{
     const row = document.createElement("div");
-    row.className = "ppl-item";
-    row.innerHTML = `<span>${p.name}</span><span class="star ${favPeople.has(p.id)?'on':''}">★</span>`;
-    row.querySelector("span:first-child").addEventListener("click", ()=>{ searchTerm=p.name; document.getElementById("search").value=p.name; renderFeed(); });
-    row.querySelector(".star").addEventListener("click", (e)=>{
+    row.className = "ppl-item" + (p.id===openId ? " sel" : "");
+    row.appendChild(avatar(p, "a28"));
+    const nm = document.createElement("span"); nm.className = "nm"; nm.textContent = p.name;
+    const cnt = document.createElement("span"); cnt.className = "cnt"; cnt.textContent = countFor(p.id) || "";
+    const star = document.createElement("span"); star.className = "star" + (favPeople.has(p.id) ? " on" : ""); star.textContent = "★";
+    star.addEventListener("click", e=>{
       e.stopPropagation();
       favPeople.has(p.id) ? favPeople.delete(p.id) : favPeople.add(p.id);
       localStorage.setItem("voicepoll_favs", JSON.stringify([...favPeople]));
-      renderSidebar(); renderFeed();
+      render();
     });
+    row.append(nm, cnt, star);
+    row.addEventListener("click", ()=>openProfile(p.id));
     wrap.appendChild(row);
   });
 }
 
-function renderFeed(){
+function claimCard(c, linkPerson){
+  const person = personFor(c.personId);
+  const total = c.favor + c.oppose;
+  const favPct = total ? Math.round(c.favor/total*100) : 50;
+  const oppPct = 100 - favPct;
+  const mine = c.voterIds ? c.voterIds[voterId()] : null;
+  const card = document.createElement("div");
+  card.className = "card";
+  card.innerHTML = `
+    <div class="meta"><div class="who"><b></b><br><span class="tag"></span></div></div>
+    <blockquote></blockquote>
+    <a class="src" target="_blank" rel="noopener"></a>
+    <div class="votebar"><div class="vf" style="width:${favPct}%"></div><div class="vo" style="width:${oppPct}%"></div></div>
+    <div class="counts"><span>Favor ${favPct}% · ${c.favor}</span><span>${c.oppose} · Oppose ${oppPct}%</span></div>
+    <div class="btns">
+      <button class="vote favor ${mine==='favor'?'active':''}" data-v="favor">👍 Favor</button>
+      <button class="vote oppose ${mine==='oppose'?'active':''}" data-v="oppose">�� Oppose</button>
+    </div>`;
+  const meta = card.querySelector(".meta");
+  if(linkPerson){
+    meta.prepend(avatar(person, "a38"));
+    meta.classList.add("clickable");
+    meta.addEventListener("click", ()=>openProfile(person.id));
+  } else meta.style.display = "none";
+  card.querySelector(".who b").textContent = person.name;
+  card.querySelector(".tag").textContent = person.role;
+  card.querySelector("blockquote").textContent = c.quote;
+  const srcEl = card.querySelector(".src");
+  let label = c.publisher ? "Statement reported by " + c.publisher : "Source";
+  const d = c.date ? new Date(c.date) : null;
+  if(d && !isNaN(d)) label += " · " + d.toLocaleDateString();
+  srcEl.textContent = label + " ↗";
+  srcEl.href = c.sourceUrl;
+  card.querySelectorAll("button.vote").forEach(b=>b.addEventListener("click", ()=>castVote(c.id, b.dataset.v)));
+  return card;
+}
+
+function renderMain(){
   const feed = document.getElementById("feed");
   feed.innerHTML = "";
+
+  if(openId){
+    const p = personFor(openId);
+    const back = document.createElement("button");
+    back.className = "back"; back.textContent = "← All statements";
+    back.addEventListener("click", closeProfile);
+    feed.appendChild(back);
+    const head = document.createElement("div");
+    head.className = "profile-head";
+    head.appendChild(avatar(p, "a80"));
+    const info = document.createElement("div");
+    info.innerHTML = "<h2></h2><span class='tag'></span>";
+    info.querySelector("h2").textContent = p.name;
+    info.querySelector(".tag").textContent = p.role + " · " + countFor(p.id) + " statements";
+    head.appendChild(info);
+    feed.appendChild(head);
+    const list = claims.filter(c=>c.personId===p.id);
+    if(!list.length){
+      const e = document.createElement("div"); e.className = "empty";
+      e.textContent = "No statements found for this person yet. New ones are fetched automatically every few hours.";
+      feed.appendChild(e);
+    }
+    list.forEach(c=>feed.appendChild(claimCard(c, false)));
+    return;
+  }
+
   const term = searchTerm.trim().toLowerCase();
-  const myId = voterId();
-  claims.filter(c=>{
-    const person = personFor(c.personId);
+  if(term){
+    const matches = people.filter(p=>p.name.toLowerCase().includes(term) || p.role.toLowerCase().includes(term));
+    if(matches.length){
+      const h = document.createElement("div"); h.className = "sect"; h.textContent = "People";
+      feed.appendChild(h);
+      matches.forEach(p=>{
+        const card = document.createElement("div");
+        card.className = "card clickable";
+        const meta = document.createElement("div"); meta.className = "meta"; meta.style.marginBottom = "0";
+        meta.appendChild(avatar(p, "a38"));
+        const who = document.createElement("div"); who.className = "who";
+        who.innerHTML = "<b></b><br><span class='tag'></span>";
+        who.querySelector("b").textContent = p.name;
+        who.querySelector(".tag").textContent = p.role + " · " + countFor(p.id) + " statements";
+        meta.appendChild(who);
+        card.appendChild(meta);
+        card.addEventListener("click", ()=>openProfile(p.id));
+        feed.appendChild(card);
+      });
+    }
+  }
+  const list = claims.filter(c=>{
     if(favOnlyMode && !favPeople.has(c.personId)) return false;
     if(!term) return true;
-    return person.name.toLowerCase().includes(term) || person.role.toLowerCase().includes(term) || c.quote.toLowerCase().includes(term);
-  }).forEach(c=>{
-    const person = personFor(c.personId);
-    const total = c.favor + c.oppose;
-    const favPct = total ? Math.round(c.favor/total*100) : 50;
-    const oppPct = 100 - favPct;
-    const mine = c.voterIds ? c.voterIds[myId] : null;
-
-    const card = document.createElement("div");
-    card.className = "card";
-    card.innerHTML = `
-      <div class="meta">
-        <div class="avatar">${person.photoUrl ? `<img src="${person.photoUrl}" alt="">` : initials(person.name)}</div>
-        <div class="who"><b></b><br><span class="tag"></span></div>
-      </div>
-      <blockquote></blockquote>
-      <a class="src" target="_blank" rel="noopener"></a>
-      <div class="votebar"><div class="vf" style="width:${favPct}%"></div><div class="vo" style="width:${oppPct}%"></div></div>
-      <div class="counts"><span>Favor ${favPct}% · ${c.favor}</span><span>${c.oppose} · Oppose ${oppPct}%</span></div>
-      <div class="btns">
-        <button class="vote favor ${mine==='favor'?'active':''}" data-v="favor">👍 Favor</button>
-        <button class="vote oppose ${mine==='oppose'?'active':''}" data-v="oppose">👎 Oppose</button>
-      </div>`;
-    card.querySelector(".who b").textContent = person.name;
-    card.querySelector(".tag").textContent = person.role;
-    card.querySelector("blockquote").textContent = c.quote;
-    const srcEl = card.querySelector(".src");
-    srcEl.textContent = c.publisher ? "Statement reported by " + c.publisher + " ↗" : "Source";
-    srcEl.href = c.sourceUrl;
-    card.querySelectorAll("button.vote").forEach(b=>{
-      b.addEventListener("click", ()=>castVote(c.id, b.dataset.v));
-    });
-    feed.appendChild(card);
+    const p = personFor(c.personId);
+    return p.name.toLowerCase().includes(term) || c.quote.toLowerCase().includes(term);
   });
+  if(term && list.length){
+    const h = document.createElement("div"); h.className = "sect"; h.textContent = "Statements";
+    feed.appendChild(h);
+  }
+  list.forEach(c=>feed.appendChild(claimCard(c, true)));
+  if(!list.length && !feed.children.length){
+    const e = document.createElement("div"); e.className = "empty";
+    e.textContent = "Nothing found. The first fetch can take a minute or two after the site wakes up.";
+    feed.appendChild(e);
+  }
 }
 
 async function castVote(id, choice){
@@ -148,13 +246,19 @@ async function castVote(id, choice){
     const updated = await res.json();
     const idx = claims.findIndex(c=>c.id===id);
     if(idx>-1) claims[idx] = updated;
-    renderFeed();
+    renderMain();
   }
 }
 
-document.getElementById("search").addEventListener("input", e=>{ searchTerm = e.target.value; renderFeed(); });
-document.getElementById("favOnly").addEventListener("change", e=>{ favOnlyMode = e.target.checked; renderFeed(); });
-
+document.getElementById("search").addEventListener("input", e=>{
+  searchTerm = e.target.value;
+  if(openId){ openId = null; history.replaceState(null, "", location.pathname); }
+  render();
+});
+document.getElementById("favOnly").addEventListener("change", e=>{ favOnlyMode = e.target.checked; render(); });
+document.getElementById("home").addEventListener("click", ()=>{
+  searchTerm = ""; document.getElementById("search").value = ""; closeProfile();
+});
 loadAll();
 </script>
 </body>

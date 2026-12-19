@@ -5,9 +5,10 @@ const decode = s => (s || "").replace(/<!\[CDATA\[|\]\]>/g, "").replace(/&amp;/g
   .replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&#39;/g, "'").trim();
 
 async function news(name) {
-  const last = name.split(" ").pop().replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-  const verbs = "says|said|asks|slams|attacks|hits out|warns|promises|announces|claims|urges|calls|vows|appeals|reacts|responds|assures|alleges|demands|targets|backs|defends|slammed|hits back|reiterates|lashes out";
-  const speaker = new RegExp("^[A-Za-z.' ]{0,30}?\\b" + last + "\\b[^,:]{0,25}\\b(" + verbs + ")\\b", "i");
+  const parts = name.replace(/[.']/g, "").split(" ").filter(w => w.length > 2);
+  const last = parts[parts.length - 1].toLowerCase();
+  const first = parts[0].toLowerCase();
+  const verbs = /\b(says?|said|asks?|slams?|slammed|attacks?|warns?|promises?|announces?|claims?|urges?|calls?|vows?|appeals?|reacts?|responds?|assures?|alleges?|demands?|targets?|backs?|defends?|hits? (out|back)|reiterates?|lashes? out|remarks?|tells?|stresses|asserts|insists|hails|criticises|criticizes)\b/i;
   const url = "https://news.google.com/rss/search?q=" + encodeURIComponent('"' + name + '" says') + "&hl=en-IN&gl=IN&ceid=IN:en";
   const xml = await (await fetch(url, { headers: UA })).text();
   return [...xml.matchAll(/<item>([\s\S]*?)<\/item>/g)].map(m => {
@@ -16,7 +17,12 @@ async function news(name) {
     let title = g("title");
     if (source && title.endsWith(" - " + source)) title = title.slice(0, -(source.length + 3));
     return { title, link: g("link"), source, date: g("pubDate") };
-  }).filter(x => x.title && x.link && speaker.test(x.title) && !/(…|\.\.\.|\b(and|to|of|the|a|in|on|for|with|that|as)\s*)$/i.test(x.title.trim()) && x.title.length > 30).slice(0, 3);
+  }).filter(x => {
+    if (!x.title || !x.link || x.title.length < 30) return false;
+    if (/(…|\.\.\.)\s*$/.test(x.title)) return false;
+    const head = x.title.toLowerCase().slice(0, 45);
+    return (head.includes(last) || head.includes(first)) && verbs.test(x.title);
+  }).slice(0, 5);
 }
 
 async function photo(name) {
