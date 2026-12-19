@@ -260,6 +260,15 @@ document.getElementById("home").addEventListener("click", ()=>{
   searchTerm = ""; document.getElementById("search").value = ""; closeProfile();
 });
 loadAll();
+async function reloadData(){
+  try{
+    people = await (await fetch(API+"/api/people")).json();
+    claims = await (await fetch(API+"/api/claims")).json();
+    render();
+  }catch(e){}
+}
+let polls = 0;
+const pollTimer = setInterval(()=>{ reloadData(); if(++polls >= 12) clearInterval(pollTimer); }, 15000);
 </script>
 </body>
 </html>

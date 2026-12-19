@@ -34,34 +34,38 @@ async function photo(name) {
 }
 
 let running = false;
+async function one(id, readDB, writeDB) {
+  try {
+    const person = readDB().people.find(p => p.id === id);
+    const [items, pic] = await Promise.all([
+      news(person.name).catch(e => { console.log("news failed", person.name, String(e)); return []; }),
+      person.photoUrl ? Promise.resolve("") : photo(person.name).catch(() => "")
+    ]);
+    const db = readDB();
+    const p = db.people.find(x => x.id === id);
+    if (pic) p.photoUrl = pic;
+    items.forEach(it => {
+      const cid = "n-" + crypto.createHash("sha1").update(it.link).digest("hex").slice(0, 12);
+      if (db.claims.some(c => c.id === cid)) return;
+      db.claims.push({
+        id: cid, personId: id, quote: it.title, sourceUrl: it.link,
+        publisher: it.source, date: it.date, kind: "news",
+        status: "approved", favor: 0, oppose: 0, voterIds: {}
+      });
+    });
+    writeDB(db);
+    console.log("fetched", person.name, items.length);
+  } catch (e) { console.log("refresh failed for", id, String(e)); }
+}
 async function refresh(readDB, writeDB) {
   if (running) return;
   running = true;
   console.log("auto-refresh started");
   try {
     const ids = readDB().people.map(p => p.id);
-    for (const id of ids) {
-      try {
-        const person = readDB().people.find(p => p.id === id);
-        const [items, pic] = await Promise.all([
-          news(person.name).catch(() => []),
-          person.photoUrl ? Promise.resolve("") : photo(person.name).catch(() => "")
-        ]);
-        const db = readDB();
-        const p = db.people.find(x => x.id === id);
-        if (pic) p.photoUrl = pic;
-        items.forEach(it => {
-          const cid = "n-" + crypto.createHash("sha1").update(it.link).digest("hex").slice(0, 12);
-          if (db.claims.some(c => c.id === cid)) return;
-          db.claims.push({
-            id: cid, personId: id, quote: it.title, sourceUrl: it.link,
-            publisher: it.source, date: it.date, kind: "news",
-            status: "approved", favor: 0, oppose: 0, voterIds: {}
-          });
-        });
-        writeDB(db);
-      } catch (e) { console.log("refresh failed for", id, String(e)); }
-      await sleep(400);
+    for (let i = 0; i < ids.length; i += 4) {
+      await Promise.all(ids.slice(i, i + 4).map(id => one(id, readDB, writeDB)));
+      await sleep(300);
     }
   } finally { running = false; console.log("auto-refresh done"); }
 }
