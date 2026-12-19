@@ -3,20 +3,24 @@
 // NOTE ON PERSISTENCE: Render's free web service filesystem is EPHEMERAL —
 // it resets on every redeploy/restart. For real production use, swap the
 // JSON-file functions below (readDB/writeDB) for a real database — Render
-// offers a free Postgres instance that works well here. The file-based
-// version is fine for testing/demo.
+// offers a free Postgres instance that works well here.
 //
-// NOTE ON PHOTOS: this server never downloads or stores photos itself.
-// A person's photoUrl field should point directly at their own official
-// profile photo (e.g. the profile_image_url field returned by the X/Twitter
-// API for their verified handle, or a press-kit photo URL from their own
-// official site). The frontend just renders that URL in an <img> tag.
+// NOTE ON PHOTOS: this server never scrapes or stores photos itself. A
+// person's photoUrl is set only from the profile_image_url that the X/Twitter
+// API itself returns for their verified handle — i.e. their own posted photo
+// from their own official account, fetched at review time, not downloaded or
+// guessed from a generic image search.
 //
-// NOTE ON STATEMENTS: there is no automatic scraping here on purpose.
-// Every claim requires a sourceUrl. Public submissions go to status
-// "pending" and only show in the public feed once an admin approves them
-// via /api/admin/claims/:id/approve. This is the moderation gate that
-// keeps this from becoming a misinformation generator.
+// NOTE ON STATEMENTS: there is no public "submit a claim" anymore. The ONLY
+// way a statement enters the system is:
+//   1. An admin calls POST /api/admin/people/:id/fetch (with ADMIN_KEY),
+//      which pulls that person's recent posts from their OWN verified
+//      X/Twitter handle (set on the person record) via the official API.
+//   2. Each pulled post lands in status "pending" with its real tweet URL
+//      as sourceUrl — never auto-published.
+//   3. An admin reviews and calls /approve or /reject on each one.
+// This keeps a wrong or out-of-context line from ever reaching the public
+// feed attributed to a real person's name without a human checking it.
 
 const express = require("express");
 const cors = require("cors");
@@ -31,11 +35,38 @@ app.use(express.static(path.join(__dirname, "public")));
 
 const DB_FILE = path.join(__dirname, "db.json");
 const ADMIN_KEY = process.env.ADMIN_KEY || "changeme"; // set a real one in Render env vars
+const X_BEARER_TOKEN = process.env.X_BEARER_TOKEN || ""; // set this to enable the fetch tool
+
+// ---- Seed people: name + role only. `handle` is left blank on purpose —
+// fill in each person's real, verified X/Twitter handle yourself before
+// using the fetch tool on them. A wrong handle pulls the wrong person's
+// posts under the right person's name, so don't guess these.
+const SEED_PEOPLE = [
+  // Politicians
+  ["Narendra Modi", "Politician"], ["Rahul Gandhi", "Politician"], ["Amit Shah", "Politician"],
+  ["Mohan Bhagwat", "Public Figure"], ["Arvind Kejriwal", "Politician"], ["Mamata Banerjee", "Politician"],
+  ["Yogi Adityanath", "Politician"], ["Nitish Kumar", "Politician"], ["Sharad Pawar", "Politician"],
+  ["Akhilesh Yadav", "Politician"], ["Asaduddin Owaisi", "Politician"], ["Priyanka Gandhi Vadra", "Politician"],
+  ["Nirmala Sitharaman", "Politician"], ["Rajnath Singh", "Politician"], ["Piyush Goyal", "Politician"],
+  ["Shashi Tharoor", "Politician"], ["Omar Abdullah", "Politician"], ["Uddhav Thackeray", "Politician"],
+  ["Devendra Fadnavis", "Politician"], ["M. K. Stalin", "Politician"], ["Chandrababu Naidu", "Politician"],
+  ["Jagan Mohan Reddy", "Politician"], ["Tejashwi Yadav", "Politician"], ["Pinarayi Vijayan", "Politician"],
+  ["Hemant Soren", "Politician"],
+  // Business
+  ["Mukesh Ambani", "Business"], ["Gautam Adani", "Business"], ["Ratan Tata", "Business"],
+  ["N. Chandrasekaran", "Business"], ["Kumar Mangalam Birla", "Business"], ["Sundar Pichai", "Business"],
+  ["Satya Nadella", "Business"], ["Nandan Nilekani", "Business"], ["Anand Mahindra", "Business"],
+  ["Falguni Nayar", "Business"], ["Kiran Mazumdar-Shaw", "Business"], ["Byju Raveendran", "Business"],
+  // Journalists
+  ["Ravish Kumar", "Journalist"], ["Arnab Goswami", "Journalist"], ["Barkha Dutt", "Journalist"],
+  ["Rajdeep Sardesai", "Journalist"], ["Sudhir Chaudhary", "Journalist"], ["Faye D'Souza", "Journalist"],
+  ["Shekhar Gupta", "Journalist"], ["Vinod Dua", "Journalist"], ["Nidhi Razdan", "Journalist"],
+  ["Palki Sharma", "Journalist"], ["Smita Prakash", "Journalist"], ["Karan Thapar", "Journalist"],
+  ["Sreenivasan Jain", "Journalist"]
+];
 
 function readDB() {
-  if (!fs.existsSync(DB_FILE)) {
-    return { people: [], claims: [] };
-  }
+  if (!fs.existsSync(DB_FILE)) return { people: [], claims: [] };
   return JSON.parse(fs.readFileSync(DB_FILE, "utf8"));
 }
 function writeDB(data) {
@@ -43,17 +74,10 @@ function writeDB(data) {
 }
 if (!fs.existsSync(DB_FILE)) {
   writeDB({
-    people: [
-      { id: "p1", name: "Example Politician A", role: "Politician", photoUrl: "" },
-      { id: "p2", name: "Example Journalist B", role: "Journalist", photoUrl: "" }
-    ],
-    claims: [
-      {
-        id: "c1", personId: "p1", quote: "[Example] We will cut taxes for every working family next year.",
-        sourceUrl: "https://example.com/source", status: "approved",
-        favor: 0, oppose: 0, voterIds: {}
-      }
-    ]
+    people: SEED_PEOPLE.map(([name, role]) => ({
+      id: "p" + crypto.randomUUID(), name, role, handle: "", photoUrl: ""
+    })),
+    claims: []
   });
 }
 
@@ -62,58 +86,25 @@ function requireAdmin(req, res, next) {
   next();
 }
 
-// Identify a voter without real login: a random id the frontend generates
-// once and stores in localStorage, sent as a header. This stops accidental
-// double-votes in the same browser; it does NOT stop someone voting twice
-// from two browsers/devices. For real one-person-one-vote enforcement you
-// need actual user accounts (e.g. email/OTP or OAuth login) checked here
-// server-side — swap voterId below for req.user.id once you add auth.
+// Per-browser voter id, sent as a header by the frontend. Stops accidental
+// double-votes in one browser; does NOT stop voting from two devices — real
+// one-person-one-vote needs actual login (email/OTP or OAuth) checked here.
 function getVoterId(req) {
   return req.headers["x-voter-id"] || null;
 }
 
 // ---- Public: people + approved claims ----
 app.get("/api/people", (req, res) => {
-  const db = readDB();
-  res.json(db.people);
+  res.json(readDB().people);
 });
 
 app.get("/api/claims", (req, res) => {
-  const db = readDB();
-  const approved = db.claims.filter(c => c.status === "approved");
-  res.json(approved);
-});
-
-// ---- Public: submit a new claim (goes to "pending") ----
-app.post("/api/claims", (req, res) => {
-  const { personName, role, quote, sourceUrl, photoUrl } = req.body;
-  if (!personName || !quote || !sourceUrl) {
-    return res.status(400).json({ error: "personName, quote, and sourceUrl are required" });
-  }
-  const db = readDB();
-  let person = db.people.find(p => p.name.toLowerCase() === personName.toLowerCase());
-  if (!person) {
-    person = { id: "p" + crypto.randomUUID(), name: personName, role: role || "Other", photoUrl: photoUrl || "" };
-    db.people.push(person);
-  }
-  const claim = {
-    id: "c" + crypto.randomUUID(),
-    personId: person.id,
-    quote,
-    sourceUrl,
-    status: "pending", // hidden from public feed until an admin approves it
-    favor: 0,
-    oppose: 0,
-    voterIds: {}
-  };
-  db.claims.push(claim);
-  writeDB(db);
-  res.json({ ok: true, claim, note: "Submitted for review — it will appear once approved." });
+  res.json(readDB().claims.filter(c => c.status === "approved"));
 });
 
 // ---- Public: vote ----
 app.post("/api/claims/:id/vote", (req, res) => {
-  const { choice } = req.body; // "favor" | "oppose"
+  const { choice } = req.body;
   const voterId = getVoterId(req);
   if (!voterId) return res.status(400).json({ error: "missing x-voter-id header" });
   if (choice !== "favor" && choice !== "oppose") return res.status(400).json({ error: "choice must be favor or oppose" });
@@ -123,7 +114,7 @@ app.post("/api/claims/:id/vote", (req, res) => {
   if (!claim) return res.status(404).json({ error: "claim not found" });
 
   const prev = claim.voterIds[voterId];
-  if (prev === choice) return res.json(claim); // no-op, already voted this way
+  if (prev === choice) return res.json(claim);
   if (prev) claim[prev] = Math.max(0, claim[prev] - 1);
   claim[choice]++;
   claim.voterIds[voterId] = choice;
@@ -132,10 +123,77 @@ app.post("/api/claims/:id/vote", (req, res) => {
   res.json(claim);
 });
 
+// ---- Admin: set/update a person's verified handle ----
+app.post("/api/admin/people/:id/handle", requireAdmin, (req, res) => {
+  const { handle } = req.body;
+  const db = readDB();
+  const person = db.people.find(p => p.id === req.params.id);
+  if (!person) return res.status(404).json({ error: "not found" });
+  person.handle = (handle || "").replace(/^@/, "");
+  writeDB(db);
+  res.json(person);
+});
+
+// ---- Admin: fetch recent posts from a person's own verified handle ----
+// Pulls into status "pending" — nothing here is ever auto-published.
+app.post("/api/admin/people/:id/fetch", requireAdmin, async (req, res) => {
+  if (!X_BEARER_TOKEN) {
+    return res.status(400).json({ error: "X_BEARER_TOKEN is not set on the server — add it in Render's environment variables to enable fetching." });
+  }
+  const db = readDB();
+  const person = db.people.find(p => p.id === req.params.id);
+  if (!person) return res.status(404).json({ error: "person not found" });
+  if (!person.handle) return res.status(400).json({ error: "this person has no handle set yet — set one first with /api/admin/people/:id/handle" });
+
+  try {
+    const headers = { Authorization: "Bearer " + X_BEARER_TOKEN };
+    const userRes = await fetch(
+      `https://api.twitter.com/2/users/by/username/${encodeURIComponent(person.handle)}?user.fields=profile_image_url`,
+      { headers }
+    );
+    const userData = await userRes.json();
+    if (!userData.data) return res.status(502).json({ error: "could not look up that handle on X", detail: userData });
+
+    const userId = userData.data.id;
+    const photoUrl = (userData.data.profile_image_url || "").replace("_normal", ""); // full-size version
+
+    const tweetsRes = await fetch(
+      `https://api.twitter.com/2/users/${userId}/tweets?max_results=10&exclude=replies,retweets`,
+      { headers }
+    );
+    const tweetsData = await tweetsRes.json();
+    const tweets = tweetsData.data || [];
+
+    if (photoUrl) { person.photoUrl = photoUrl; }
+
+    let added = 0;
+    tweets.forEach(t => {
+      const alreadyExists = db.claims.some(c => c.sourceTweetId === t.id);
+      if (alreadyExists) return;
+      db.claims.push({
+        id: "c" + crypto.randomUUID(),
+        personId: person.id,
+        quote: t.text,
+        sourceUrl: `https://x.com/${person.handle}/status/${t.id}`,
+        sourceTweetId: t.id,
+        status: "pending",
+        favor: 0, oppose: 0, voterIds: {}
+      });
+      added++;
+    });
+
+    writeDB(db);
+    res.json({ ok: true, fetched: tweets.length, newPending: added, photoUrl: person.photoUrl });
+  } catch (e) {
+    res.status(500).json({ error: "fetch failed", detail: String(e) });
+  }
+});
+
 // ---- Admin: moderation queue ----
 app.get("/api/admin/claims/pending", requireAdmin, (req, res) => {
   const db = readDB();
-  res.json(db.claims.filter(c => c.status === "pending"));
+  const people = Object.fromEntries(db.people.map(p => [p.id, p.name]));
+  res.json(db.claims.filter(c => c.status === "pending").map(c => ({ ...c, personName: people[c.personId] })));
 });
 app.post("/api/admin/claims/:id/approve", requireAdmin, (req, res) => {
   const db = readDB();

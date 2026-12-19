@@ -18,10 +18,9 @@ aside h3{font-size:12px;text-transform:uppercase;letter-spacing:.5px;color:var(-
 .ppl-item .star.on{color:#e3b23c}
 .filter-toggle{display:flex;gap:8px;font-size:13px;margin-bottom:14px;cursor:pointer}
 main{flex:1;min-width:0;padding:16px}
-.topbar{display:flex;gap:10px;margin-bottom:16px}
+.topbar{display:flex;gap:10px;margin-bottom:16px;align-items:center}
 .topbar h1{font-size:18px;margin:0;flex-shrink:0}
 input#search{flex:1;padding:9px 12px;border-radius:10px;border:1px solid var(--border);background:var(--card);color:var(--text)}
-button#addBtn{flex-shrink:0;padding:9px 14px;border-radius:10px;border:none;background:var(--accent);color:#fff;font-weight:600;cursor:pointer}
 .card{background:var(--card);border:1px solid var(--border);border-radius:16px;padding:16px;margin-bottom:14px}
 .meta{display:flex;align-items:center;gap:10px;margin-bottom:10px}
 .avatar{width:38px;height:38px;border-radius:50%;background:var(--accent);color:#fff;display:flex;align-items:center;justify-content:center;font-weight:600;font-size:14px;flex-shrink:0;overflow:hidden}
@@ -38,16 +37,7 @@ a.src{font-size:11.5px;color:var(--sub);display:block;margin-bottom:12px}
 button.vote{flex:1;padding:10px;border-radius:10px;border:1.5px solid var(--border);background:transparent;font-size:14px;font-weight:600;cursor:pointer;color:var(--text)}
 button.vote.favor.active{background:var(--favor-bg);border-color:var(--favor);color:var(--favor)}
 button.vote.oppose.active{background:var(--oppose-bg);border-color:var(--oppose);color:var(--oppose)}
-.modal-bg{display:none;position:fixed;inset:0;background:rgba(0,0,0,.4);align-items:center;justify-content:center}
-.modal-bg.open{display:flex}
-.modal{background:var(--card);border-radius:14px;padding:18px;width:92%;max-width:400px}
-.modal label{display:block;font-size:12px;color:var(--sub);margin:10px 0 4px}
-.modal input,.modal select,.modal textarea{width:100%;padding:8px;border-radius:8px;border:1px solid var(--border);background:var(--bg);color:var(--text)}
-.modal-actions{display:flex;gap:10px;margin-top:14px}
-.modal-actions button{flex:1;padding:9px;border-radius:9px;border:none;font-weight:600;cursor:pointer}
-.modal-actions .cancel{background:var(--border);color:var(--text)}
-.modal-actions .submit{background:var(--accent);color:#fff}
-.note{font-size:12px;color:var(--sub);margin-top:10px}
+
 </style>
 </head>
 <body>
@@ -61,27 +51,9 @@ button.vote.oppose.active{background:var(--oppose-bg);border-color:var(--oppose)
     <div class="topbar">
       <h1>VoicePoll</h1>
       <input id="search" placeholder="Search people or claims…">
-      <button id="addBtn">+ Add claim</button>
     </div>
     <div id="feed"></div>
   </main>
-</div>
-
-<div class="modal-bg" id="modalBg">
-  <div class="modal">
-    <h3>Submit a claim</h3>
-    <label>Person's name</label><input id="fName">
-    <label>Role</label>
-    <select id="fRole"><option>Politician</option><option>Journalist</option><option>Business</option><option>Other</option></select>
-    <label>Statement / claim</label><textarea id="fQuote"></textarea>
-    <label>Source URL (required — link to the actual tweet/article/transcript)</label><input id="fSrc" placeholder="https://...">
-    <label>Photo URL (optional — link to their official profile photo)</label><input id="fPhoto" placeholder="https://...">
-    <div class="note">Submissions are reviewed before they appear publicly.</div>
-    <div class="modal-actions">
-      <button class="cancel" id="cancelBtn">Cancel</button>
-      <button class="submit" id="submitBtn">Submit</button>
-    </div>
-  </div>
 </div>
 
 <script>
@@ -182,29 +154,6 @@ async function castVote(id, choice){
 
 document.getElementById("search").addEventListener("input", e=>{ searchTerm = e.target.value; renderFeed(); });
 document.getElementById("favOnly").addEventListener("change", e=>{ favOnlyMode = e.target.checked; renderFeed(); });
-
-const modalBg = document.getElementById("modalBg");
-document.getElementById("addBtn").addEventListener("click", ()=> modalBg.classList.add("open"));
-document.getElementById("cancelBtn").addEventListener("click", ()=> modalBg.classList.remove("open"));
-document.getElementById("submitBtn").addEventListener("click", async ()=>{
-  const personName = document.getElementById("fName").value.trim();
-  const role = document.getElementById("fRole").value;
-  const quote = document.getElementById("fQuote").value.trim();
-  const sourceUrl = document.getElementById("fSrc").value.trim();
-  const photoUrl = document.getElementById("fPhoto").value.trim();
-  if(!personName || !quote || !sourceUrl){ alert("Name, claim text, and source URL are required."); return; }
-  const res = await fetch(API+"/api/claims", {
-    method:"POST", headers:{"Content-Type":"application/json"},
-    body: JSON.stringify({personName, role, quote, sourceUrl, photoUrl})
-  });
-  const data = await res.json();
-  alert(data.note || "Submitted.");
-  modalBg.classList.remove("open");
-  document.getElementById("fName").value = "";
-  document.getElementById("fQuote").value = "";
-  document.getElementById("fSrc").value = "";
-  document.getElementById("fPhoto").value = "";
-});
 
 loadAll();
 </script>
