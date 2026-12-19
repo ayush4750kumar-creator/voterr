@@ -16,7 +16,7 @@ async function news(name) {
     let title = g("title");
     if (source && title.endsWith(" - " + source)) title = title.slice(0, -(source.length + 3));
     return { title, link: g("link"), source, date: g("pubDate") };
-  }).filter(x => x.title && x.link && speaker.test(x.title)).slice(0, 3);
+  }).filter(x => x.title && x.link && speaker.test(x.title) && !/(…|\.\.\.|\b(and|to|of|the|a|in|on|for|with|that|as)\s*)$/i.test(x.title.trim()) && x.title.length > 30).slice(0, 3);
 }
 
 async function photo(name) {
