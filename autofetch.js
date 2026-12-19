@@ -5,15 +5,18 @@ const decode = s => (s || "").replace(/<!\[CDATA\[|\]\]>/g, "").replace(/&amp;/g
   .replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&#39;/g, "'").trim();
 
 async function news(name) {
-  const url = "https://news.google.com/rss/search?q=" + encodeURIComponent('"' + name + '"') + "&hl=en-IN&gl=IN&ceid=IN:en";
+  const last = name.split(" ").pop().replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const verbs = "says|said|asks|slams|attacks|hits out|warns|promises|announces|claims|urges|calls|vows|appeals|reacts|responds|assures|alleges|demands|targets|backs|defends|slammed|hits back|reiterates|lashes out";
+  const speaker = new RegExp("^[A-Za-z.' ]{0,30}?\\b" + last + "\\b[^,:]{0,25}\\b(" + verbs + ")\\b", "i");
+  const url = "https://news.google.com/rss/search?q=" + encodeURIComponent('"' + name + '" says') + "&hl=en-IN&gl=IN&ceid=IN:en";
   const xml = await (await fetch(url, { headers: UA })).text();
-  return [...xml.matchAll(/<item>([\s\S]*?)<\/item>/g)].slice(0, 3).map(m => {
+  return [...xml.matchAll(/<item>([\s\S]*?)<\/item>/g)].map(m => {
     const g = t => decode((m[1].match(new RegExp("<" + t + "[^>]*>([\\s\\S]*?)</" + t + ">")) || [])[1]);
     const source = g("source");
     let title = g("title");
     if (source && title.endsWith(" - " + source)) title = title.slice(0, -(source.length + 3));
     return { title, link: g("link"), source, date: g("pubDate") };
-  }).filter(x => x.title && x.link);
+  }).filter(x => x.title && x.link && speaker.test(x.title)).slice(0, 3);
 }
 
 async function photo(name) {
