@@ -72,13 +72,24 @@ function readDB() {
 function writeDB(data) {
   fs.writeFileSync(DB_FILE, JSON.stringify(data, null, 2));
 }
+const slug = n => n.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
 if (!fs.existsSync(DB_FILE)) {
-  writeDB({
-    people: SEED_PEOPLE.map(([name, role]) => ({
-      id: "p" + crypto.randomUUID(), name, role, handle: "", photoUrl: ""
-    })),
-    claims: []
-  });
+  const people = SEED_PEOPLE.map(([name, role]) => ({
+    id: "p-" + slug(name), name, role, handle: "", photoUrl: ""
+  }));
+  let claims = [];
+  try {
+    const seed = JSON.parse(fs.readFileSync(path.join(__dirname, "claims.seed.json"), "utf8"));
+    claims = seed
+      .filter(x => x.person && x.quote && /^https?:\/\//.test(x.sourceUrl))
+      .map(x => ({
+        id: "c-" + crypto.createHash("sha1").update(slug(x.person) + x.quote).digest("hex").slice(0, 12),
+        personId: "p-" + slug(x.person),
+        quote: x.quote, sourceUrl: x.sourceUrl,
+        status: "approved", favor: 0, oppose: 0, voterIds: {}
+      }));
+  } catch (e) { console.log("no claims.seed.json loaded:", e.message); }
+  writeDB({ people, claims });
 }
 
 function requireAdmin(req, res, next) {
@@ -233,6 +244,11 @@ app.post("/api/admin/claims/:id/reject", requireAdmin, (req, res) => {
   writeDB(db);
   res.json(claim);
 });
+
+const auto = require("./autofetch");
+app.post("/api/admin/refresh", requireAdmin, (req, res) => { auto.refresh(readDB, writeDB); res.json({ started: true }); });
+setTimeout(() => auto.refresh(readDB, writeDB), 3000);
+setInterval(() => auto.refresh(readDB, writeDB), 3 * 60 * 60 * 1000);
 
 const PORT = process.env.PORT || 3000;
 app.listen(PORT, () => console.log("VoicePoll listening on " + PORT));

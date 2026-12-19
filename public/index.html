@@ -129,7 +129,7 @@ function renderFeed(){
     card.querySelector(".tag").textContent = person.role;
     card.querySelector("blockquote").textContent = c.quote;
     const srcEl = card.querySelector(".src");
-    srcEl.textContent = "Source";
+    srcEl.textContent = c.publisher ? "In the news · " + c.publisher + " ↗" : "Source";
     srcEl.href = c.sourceUrl;
     card.querySelectorAll("button.vote").forEach(b=>{
       b.addEventListener("click", ()=>castVote(c.id, b.dataset.v));
